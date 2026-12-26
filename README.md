@@ -50,9 +50,11 @@
 		+ [fontColor](#fontcolor)
 		+ [fontFamily](#fontfamily)
 		+ [fontSize](#fontsize)
+		+ [formatBytes](#formatbytes)
 		+ [height](#height)
 		+ [horizLabelPadding](#horizlabelpadding)
 		+ [horizTicks](#horizticks)
+		+ [hourCycle](#hourcycle)
 		+ [hover](#hover)
 		+ [hoverSort](#hoversort)
 		+ [hoverMax](#hovermax)
@@ -68,6 +70,7 @@
 		+ [locale](#locale)
 		+ [minHorizScale](#minhorizscale)
 		+ [minVertScale](#minvertscale)
+		+ [numberingSystem](#numberingsystem)
 		+ [padding](#padding)
 		+ [progressive](#progressive)
 		+ [reducedMotion](#reducedmotion)
@@ -163,6 +166,7 @@ pixl-chart does not come anywhere near the features offered by libraries such as
 - [Daily Range](https://pixlcore.com/software/pixl-chart/demos/daily-range.html)
 - [Monthly Range](https://pixlcore.com/software/pixl-chart/demos/monthly-range.html)
 - [Yearly Range](https://pixlcore.com/software/pixl-chart/demos/yearly-range.html)
+- [Locale and Numbering System](https://pixlcore.com/software/pixl-chart/demos/locale.html)
 - [Real-Time Data](https://pixlcore.com/software/pixl-chart/demos/real-time.html)
 - [Dynamic Layers](https://pixlcore.com/software/pixl-chart/demos/dynamic-layers.html)
 - [Flatten Layers](https://pixlcore.com/software/pixl-chart/demos/flatten-layers.html)
@@ -352,6 +356,10 @@ By default, pixl-chart will display dates and times based on your browser's loca
 Both of these properties are configurable.  If you want to override the default auto-detect behavior, you can set the [locale](#locale) property to any value from [this list of language codes](https://en.wikipedia.org/wiki/Language_localisation#Language_tags_and_codes), e.g. `en-US`.  You can also override the default auto-detected time zone, and set the [timeZone](#timezone) property to any value from [this list of time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), e.g. `America/Los_Angeles`.
 
 For even more control, you can specify your own custom [dateStyles](#datestyles) object.
+
+Set [numberingSystem](#numberingsystem) to choose the digits independently of the locale.  Set [hourCycle](#hourcycle) to use the same clock across the time axis, range subtitle, and hover timestamp.  For longer ranges, the subtitle uses the locale's date-only range format.
+
+The [locale demo](demos/locale.html) combines French dates and decimal separators with Devanagari digits and a 24-hour clock in Kolkata.
 
 ## Dark Mode
 
@@ -672,17 +680,17 @@ Optionally display a suffix after all your data values in the chart.  This affec
 
 #### integer
 
-Setting `dataType` to `integer` means that your graph should display whole numbers.  The numbers will also be localized to the user viewing the chart, e.g. `1,000,000` for US.
+Setting `dataType` to `integer` displays whole numbers in the chart's [locale](#locale) and [numbering system](#numberingsystem).  The tooltip displays the full value with locale-specific grouping, e.g. `1,000,000` in US English.
 
-Additionally, integers will be abbreviated in the Y-axis sidebar, to conserve horizontal space.  Specifically, values over 10,000 will be displayed as "10K", "20K", "500K", etc.  Values over 1,000,000 will be displayed as "1M", "20M", "500M", etc.  Values over 1,000,000,000 will be displayed as "1B", "20B", "500B", etc.
+The Y-axis labels use `K` starting at 10,000, `M` starting at 1,000,000, and `B` starting at 1,000,000,000.  The digits are localized, so `10K` can appear as `१०K` with Devanagari digits.
 
 #### float
 
-Setting `dataType` to `float` means that your graph should display floating point decimals.  The precision of these numbers is reduced for brevity, according to the [floatPrecision](#floatprecision) setting, of which the default is `2` numbers after the decimal point.
+Setting `dataType` to `float` displays decimal values with localized digits and a locale-specific decimal separator.  Both the Y-axis and tooltip round to [floatPrecision](#floatprecision) places and keep one fractional digit for whole values, e.g. `2.0` or `2,0`.
 
 #### bytes
 
-Setting `dataType` to `bytes` means that your graph should display byte values.  These values are reduced for brevity, using a 1024-byte kilobyte, according to this table:
+Setting `dataType` to `bytes` displays byte values.  The default formatter scales by 1024 and uses the following abbreviations:
 
 | Range | Display Examples |
 |-------|------------------|
@@ -692,17 +700,17 @@ Setting `dataType` to `bytes` means that your graph should display byte values. 
 | `>= 1073741824` | "1 GB", "20 GB", "500 GB" |
 | `>= 1099511627776` | "1 TB", "20 TB", "500 TB" |
 
-Furthermore, these values may include floating point decimals according to your [floatPrecision](#floatprecision) setting, if the value doesn't divide evenly.
+These values may include decimals according to [floatPrecision](#floatprecision).  Supply a [formatBytes](#formatbytes) callback to use localized digits or different unit labels in both the Y-axis and tooltip.
 
 If you are displaying a graph that prefers non-binary divisions, e.g. 1K = 1000, then please set your [dataType](#datatype) to [integer](#integer).
 
 #### seconds
 
-Setting `dataType` to `seconds` means that your graph should display time-based data values (i.e. elapsed time in seconds) for the Y axis.  The labels will be quantized based on their range, e.g. seconds, minutes, hours and/or days, with varying degrees of accuracy for display purposes.
+Setting `dataType` to `seconds` displays a localized number and a single unit, choosing from seconds, minutes, hours, or days based on the value.  The Y-axis uses short labels such as `6.6 sec`.  The tooltip spells out the unit, e.g. `6.6 seconds`.
 
 #### milliseconds
 
-Setting `dataType` to `milliseconds` means that your graph should display time-based data values (i.e. elapsed time in milliseconds) for the Y axis.  The labels will be quantized based on their range, e.g. milliseconds (if under one second), then seconds, minutes, hours and/or days, with varying degrees of accuracy for display purposes.
+Setting `dataType` to `milliseconds` displays values below one second in milliseconds.  The Y-axis shows whole milliseconds, and the tooltip uses [floatPrecision](#floatprecision).  From one second onward, it uses the same localized duration formatting as `seconds`.
 
 ### dateStyles
 
@@ -816,7 +824,7 @@ This is used for flattening all layers into a single combined display layer, usi
 |------|---------|
 | Number | `2` |
 
-For displaying floating point numbers in your data values, this sets the maximum number of digits to allow after the decimal point.  This only affects specific chart [dataType](#dataType)s, namely [float](#float) and [bytes](#bytes).
+This sets the precision for [float](#float) values, [bytes](#bytes), and [millisecond](#milliseconds) tooltips for values under a second.  Byte labels on the Y-axis use one fewer decimal place than the tooltip by default.
 
 ### fontColor
 
@@ -844,6 +852,14 @@ This controls the font family for all text rendered in the graph.  Set it to any
 
 This sets the font size (in pixels) for all text displayed in the chart (except for the title, which is set by [titleSize](#titlesize)).
 
+### formatBytes
+
+| Type | Default |
+|------|---------|
+| Function | Built-in byte formatter |
+
+Provide `formatBytes(bytes, precision)` to override byte labels in the Y-axis and tooltip.  The callback receives a whole byte count and a precision multiplier, such as `10` for tenths or `100` for hundredths.  Return the formatted number and unit as a string.  Pixl-chart appends [dataSuffix](#datasuffix) afterward.
+
 ### height
 
 | Type | Default |
@@ -869,6 +885,14 @@ This is the number of pixels set aside for padding below the horizontal axis lab
 | Number | `6` |
 
 This is the number of horizontal "ticks" (grid lines and labels) for the X axis and timestamps.  Beware of increasing this too far, as the labels may run into each other.  Also note that the library will auto-reduce this number for extremely small charts (i.e. for mobile screens).  The algorithm is: `Math.min( horizTicks, Math.ceil(width / 100) )`.  This effectively prevents most labels from colliding.
+
+### hourCycle
+
+| Type | Default |
+|------|---------|
+| String or `null` | (Unset) |
+
+Set `hourCycle` to `h11`, `h12`, `h23`, or `h24` to override the clock used by the [date styles](#datestyles).  Pass `null` to let the locale choose the clock.  Leave it unset to use the clock settings in each date style.
 
 ### hover
 
@@ -994,7 +1018,7 @@ If your chart is going to be receiving streaming live data, setting this propert
 |------|---------|
 | String | (Auto-detect) |
 
-This is the locale used for formatting dates and times, e.g. `en-US`.  The locale determine how dates are formatted in terms of month names, abbreviations, suffixes, and symbols used.  See the [list of language codes on Wikipedia](https://en.wikipedia.org/wiki/Language_localisation#Language_tags_and_codes) for a full list of these.
+This is the locale used for dates, times, ranges, numeric values, and durations, e.g. `en-US` or `fr-FR`.  See [numberingSystem](#numberingsystem) to choose the digits independently of the locale.
 
 ### minHorizScale
 
@@ -1011,6 +1035,14 @@ Use this to prevent the horizontal "scale" (the distance between the left and ri
 | Number | (Unset) |
 
 Use this to prevent the vertical "scale" (the distance between the highest and lowest visible data points) from rendering below a minimum value.  For example, if this is set to `100` and all the data samples are below that value, the topmost level in the chart will still be at the 100 mark.  This only affects how the data is scaled and rendered into the canvas.  For more fine-grained control, see [zoom](#zoom).
+
+### numberingSystem
+
+| Type | Default |
+|------|---------|
+| String | (Locale default) |
+
+Choose the digits used for dates, times, numeric values, and durations.  For example, use `latn` for Latin digits, `arab` for Arabic-Indic digits, or `deva` for Devanagari digits.  The [locale](#locale) still determines date patterns, decimal separators, and unit labels.
 
 ### padding
 

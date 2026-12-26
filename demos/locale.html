@@ -1,0 +1,47 @@
+<!DOCTYPE HTML>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Chart Locale Demo</title>
+	<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+	
+	<div class="header">
+		<button onClick="document.body.classList.add('dark');">Dark Theme</button>
+		<button onClick="document.body.classList.remove('dark');">Light Theme</button>
+		<button onClick="chart.download()">Download Image...</button>
+		<h1>Locale Demo</h1>
+		<div class="clear"></div>
+	</div>
+	
+	<div class="container" style="width: min(95%, 900px);">
+		<canvas class="chart" id="c1" aria-label="Response times in French with Devanagari digits"></canvas>
+	</div>
+	<p style="text-align: center;">French (France), Devanagari digits, and 24-hour time in Kolkata. Hover over the chart to see the localized timestamp and duration.</p>
+	
+	<script src="../chart.min.js"></script>
+	<script>
+		// Start at 23:30 in Kolkata so the subtitle spans two local dates.
+		var start = Date.UTC(2025, 11, 31, 18, 0) / 1000;
+		var samples = [0.18, 0.86, 1.04, 1.29, 0.92, 2.32, 3.68, 6.62, 4.18, 2.36, 1.48, 0.74, 1.06, 1.42, 0.98];
+		
+		// Choose the digit system independently of the chart locale.
+		var chart = new Chart({
+			canvas: '#c1',
+			title: 'Temps de réponse',
+			locale: 'fr-FR',
+			numberingSystem: 'deva',
+			hourCycle: 'h23',
+			timeZone: 'Asia/Kolkata',
+			dataType: 'seconds',
+			layers: [{
+				title: 'Serveur de test',
+				data: samples.map((y, index) => ({ x: start + (index * 300), y }))
+			}]
+		});
+		chart.render();
+	</script>
+</body>
+</html>

@@ -853,10 +853,7 @@ class Chart {
 				delete opts.minute;
 				delete opts.hour;
 				delete opts.hour12;
-				var left = this.formatDate( limits.xMin, opts );
-				var right = this.formatDate( limits.xMax, opts );
-				if (left == right) subtitle = left;
-				else subtitle = left + ' - ' + right;
+				subtitle = this.formatDateRange( limits.xMin, limits.xMax, opts );
 			break;
 		} // switch dateRange
 		
@@ -1577,6 +1574,46 @@ class Chart {
 		gap.src = this.dataGapImage;
 	}
 	
+	formatBytes(bytes, precision) {
+		// The formatBytes chart option can override the default for both display paths.
+		return ChartUtils.getTextFromBytes(bytes, precision);
+	}
+	
+	formatDuration(value, type, abbrev) {
+		// Keep subsecond values in milliseconds, with more precision in tooltips.
+		var opts = { locale: this.locale, numberingSystem: this.numberingSystem };
+		if (type == 'milliseconds') {
+			if (Math.abs(value) < 1000) {
+				var amount = abbrev ? Math.floor(value) : Number( ChartUtils.shortFloat(value, this.floatPrecision) );
+				return ChartUtils.formatDurationUnit(amount === 0 ? 0 : amount, 'millisecond', 'short', opts, abbrev ? 0 : 1);
+			}
+			value /= 1000;
+		}
+		return ChartUtils.getTextFromSeconds(value, abbrev, opts);
+	}
+	
+	formatInteger(value, compact) {
+		// Keep the gutter's K, M, and B thresholds and floor after scaling.
+		var scale = 1;
+		var suffix = '';
+		if (compact) {
+			var magnitude = Math.abs(value);
+			if (magnitude >= 1000000000) { scale = 1000000000; suffix = 'B'; }
+			else if (magnitude >= 1000000) { scale = 1000000; suffix = 'M'; }
+			else if (magnitude >= 10000) { scale = 1000; suffix = 'K'; }
+		}
+		var opts = { useGrouping: suffix ? false : undefined };
+		return ChartUtils.formatNumber( Math.floor(value / scale), this.locale, this.numberingSystem, opts ) + suffix;
+	}
+	
+	formatFloat(value) {
+		// Keep shortFloat's rounding and one decimal digit for whole values.
+		var amount = Number( ChartUtils.shortFloat(value, this.floatPrecision) );
+		return ChartUtils.formatNumber(amount, this.locale, this.numberingSystem, {
+			useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 20
+		});
+	}
+	
 	formatDataValue(value, type, suffix) {
 		// format single data value for axis labels
 		// abbreviate or reduce precision where possible
@@ -1584,23 +1621,16 @@ class Chart {
 		
 		switch (type) {
 			case 'bytes': 
-				output = ChartUtils.getTextFromBytes( Math.floor(value), 10 ** (this.floatPrecision - 1) );
+				output = this.formatBytes( Math.floor(value), 10 ** (this.floatPrecision - 1) );
 			break;
 			
 			case 'seconds':
-				output = ChartUtils.getTextFromSeconds( value, true );
-			break;
-			
 			case 'milliseconds':
-				if (Math.abs(value) < 1000) output = '' + Math.floor(value) + ' ms';
-				else output = ChartUtils.getTextFromSeconds( value / 1000, true );
+				output = this.formatDuration(value, type, true);
 			break;
 			
-			case 'integer': 
-				if (Math.abs(value) >= 1000000000) output = '' + Math.floor(value / 1000000000) + 'B';
-				else if (Math.abs(value) >= 1000000) output = '' + Math.floor(value / 1000000) + 'M';
-				else if (Math.abs(value) >= 10000) output = '' + Math.floor(value / 1000) + 'K';
-				else output = ChartUtils.numFmt.format( Math.floor(value) ); 
+			case 'integer':
+				output = this.formatInteger(value, true);
 			break;
 			
 			case 'string': 
@@ -1608,7 +1638,7 @@ class Chart {
 			break;
 			
 			default:
-				output = '' + ChartUtils.shortFloat(output, this.floatPrecision);
+				output = this.formatFloat(value);
 			break;
 		} // switch
 		
@@ -1623,20 +1653,16 @@ class Chart {
 		
 		switch (type) {
 			case 'bytes': 
-				output = ChartUtils.getTextFromBytes( Math.floor(value), 10 ** this.floatPrecision );
+				output = this.formatBytes( Math.floor(value), 10 ** this.floatPrecision );
 			break;
 			
 			case 'seconds':
-				output = ChartUtils.getTextFromSeconds( value, false );
-			break;
-			
 			case 'milliseconds':
-				if (Math.abs(value) < 1000) output = '' + ChartUtils.shortFloat(output, this.floatPrecision) + ' ms';
-				else output = ChartUtils.getTextFromSeconds( value / 1000, false );
+				output = this.formatDuration(value, type, false);
 			break;
 			
-			case 'integer': 
-				output = ChartUtils.numFmt.format( Math.floor(value) ); 
+			case 'integer':
+				output = this.formatInteger(value, false);
 			break;
 			
 			case 'string': 
@@ -1644,7 +1670,7 @@ class Chart {
 			break;
 			
 			default:
-				output = '' + ChartUtils.shortFloat(output, this.floatPrecision);
+				output = this.formatFloat(value);
 			break;
 		} // switch
 		
@@ -1652,21 +1678,29 @@ class Chart {
 		return output;
 	}
 	
+	getDateFormatOptions(key) {
+		// Merge chart preferences without modifying the date style or caller's options.
+		var opts = Object.assign({}, (typeof(key) == 'object') ? key : this.dateStyles[key]);
+		opts.timeZone = this.timeZone;
+		if (this.numberingSystem) opts.numberingSystem = this.numberingSystem;
+		
+		// Intl gives hour12 precedence over hourCycle. Null lets the locale pick the cycle.
+		if (this.hourCycle !== undefined) {
+			delete opts.hour12;
+			opts.hourCycle = this.hourCycle || undefined;
+		}
+		return opts;
+	}
+	
 	formatDate(epoch, key) {
 		// format date/time based on prefs
-		var opts = (typeof(key) == 'object') ? key : this.dateStyles[key];
-		opts.timeZone = this.timeZone;
-		
 		var date = new Date( epoch * 1000 );
-		return date.toLocaleString( this.locale, opts );
+		return date.toLocaleString( this.locale, this.getDateFormatOptions(key) );
 	}
 	
 	formatDateRange(start, end, key) {
 		// format date/time based on prefs
-		var opts = (typeof(key) == 'object') ? key : this.dateStyles[key];
-		opts.timeZone = this.timeZone;
-		
-		var formatter = new Intl.DateTimeFormat(this.locale, opts);
+		var formatter = new Intl.DateTimeFormat( this.locale, this.getDateFormatOptions(key) );
 		return formatter.formatRange( new Date(start * 1000), new Date(end * 1000) );
 	}
 	
@@ -1864,41 +1898,59 @@ const ChartManager = {
 
 const ChartUtils = {
 	
-	numFmt: new Intl.NumberFormat(),
+	numberFormats: {},
 	
-	getTextFromSeconds(sec, abbrev) {
-		// convert raw seconds to human-readable relative time
-		var neg = '';
-		if (sec < 0) { sec =- sec; neg = '-'; }
+	formatNumber(value, locale, numberingSystem, opts) {
+		// Reuse number formatters across charts with the same locale and options.
+		var key = JSON.stringify([locale, numberingSystem, opts]);
+		var formatter = this.numberFormats[key];
+		if (!formatter) formatter = this.numberFormats[key] = new Intl.NumberFormat(locale, { numberingSystem, ...opts });
+		return formatter.format(value);
+	},
+	
+	formatDurationUnit(amount, unit, unitDisplay, { locale, numberingSystem }, minimumFractionDigits = 0) {
+		// Format the already rounded number and its unit for the chart locale.
+		var formatter = new Intl.NumberFormat(locale, {
+			style: 'unit', unit, unitDisplay, numberingSystem, useGrouping: false,
+			minimumFractionDigits, maximumFractionDigits: 20
+		});
 		
-		var text = abbrev ? "sec" : "second";
-		var amt = sec;
+		if (amount < 0) {
+			// Some plural forms, such as the Arabic dual, omit the number and sign.
+			var parts = formatter.formatToParts(amount);
+			var text = parts.map( part => part.value ).join('');
+			if (parts.some( part => part.type == 'minusSign' )) return text;
+			var sign = new Intl.NumberFormat(locale, { numberingSystem }).formatToParts(-1);
+			return sign.filter( part => part.type != 'integer' ).map( part => part.value ).join('') + text;
+		}
 		
-		if (sec > 59) {
-			var min = sec / 60;
-			text = abbrev ? "min" : "minute"; 
-			amt = min;
+		return formatter.format(amount);
+	},
+	
+	getTextFromSeconds(sec, abbrev, opts = {}) {
+		// Keep one unit and the original thresholds for promoting to a larger unit.
+		var unit = 'second';
+		var amt = Math.abs(sec);
+		
+		if (amt > 59) {
+			amt /= 60;
+			unit = 'minute';
 			
-			if (min > 59) {
-				var hour = min / 60;
-				text = abbrev ? "hr" : "hour"; 
-				amt = hour;
+			if (amt > 59) {
+				amt /= 60;
+				unit = 'hour';
 				
-				if (hour > 23) {
-					var day = hour / 24;
-					text = "day"; 
-					amt = day;
-				} // hour>23
-			} // min>59
-		} // sec>59
+				if (amt > 23) {
+					amt /= 24;
+					unit = 'day';
+				}
+			}
+		}
 		
 		if (amt < 10) amt = Math.floor(amt * 10) / 10;
 		else amt = Math.floor(amt);
 		
-		var text = "" + amt + " " + text;
-		if ((amt != 1) && !abbrev) text += "s";
-		
-		return(neg + text);
+		return this.formatDurationUnit(sec < 0 ? -amt : amt, unit, abbrev ? 'short' : 'long', opts);
 	},
 	
 	getTextFromBytes(bytes, precision) {
